@@ -1,0 +1,208 @@
+<odoo>
+    <record id="rule_form" model="ir.ui.view">
+        <field name="name">visual.automation.rule.form</field>
+        <field name="model">base.automation</field>
+        <field name="inherit_id" ref="base_automation.view_base_automation_form"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//widget[@name='web_ribbon']" position="replace"/>
+            <xpath expr="//sheet/div[hasclass('oe_title')]" position="before">
+                <div class="o_va_form_intro">
+                    <field name="x_visual_manual_trigger" invisible="1"/>
+                    <field name="x_visual_tracking" invisible="1"/>
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+                        <h2>Configura la regla</h2>
+                        <span class="o_va_form_status" invisible="active or x_visual_manual_trigger">Inactiva</span>
+                        <span class="o_va_form_status" invisible="not x_visual_manual_trigger">Manual</span>
+                        <span class="o_va_form_status is-active" invisible="not active">Activa</span>
+                    </div>
+                    <div class="o_va_form_steps">
+                        <span><i class="fa fa-cube" aria-hidden="true"/> Registro</span>
+                        <span><i class="fa fa-bolt" aria-hidden="true"/> Disparador</span>
+                        <span><i class="fa fa-filter" aria-hidden="true"/> Condiciones</span>
+                        <span><i class="fa fa-play" aria-hidden="true"/> Acciones</span>
+                    </div>
+                </div>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_title')]/h1" position="before">
+                <label for="name" string="Nombre de la regla" class="text-muted"/>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_title')]//field[@name='name']" position="attributes">
+                <attribute name="placeholder">Ej. Crear una actividad para pedidos grandes</attribute>
+            </xpath>
+            <xpath expr="//group[@groups='!base.group_no_one']/group/field[@name='model_id']" position="attributes">
+                <attribute name="string">Buscar registro</attribute>
+                <attribute name="placeholder">Busca cualquier tipo de registro</attribute>
+                <attribute name="readonly">x_visual_tracking</attribute>
+            </xpath>
+            <xpath expr="//group[@groups='base.group_no_one']/group/field[@name='model_id']" position="attributes">
+                <attribute name="string">Buscar registro</attribute>
+                <attribute name="placeholder">Busca cualquier tipo de registro</attribute>
+                <attribute name="readonly">x_visual_tracking</attribute>
+            </xpath>
+            <xpath expr="//group[@groups='!base.group_no_one'][group/field[@name='model_id']]" position="before">
+                <div class="o_va_form_hint o_va_form_record">
+                    <strong>¿Sobre qué trabajará la regla?</strong>
+                    <p>Elige un tipo frecuente o búscalo por nombre.</p>
+                </div>
+                <widget name="visual_automation_quick_choices" options="{'kind': 'model'}" invisible="context.get('default_model_id') or x_visual_tracking"/>
+            </xpath>
+            <xpath expr="//group[@invisible='not model_id'][group/label[@for='trigger']]" position="before">
+                <widget name="visual_automation_section_start" invisible="context.get('visual_automation_section') != 'trigger'"/>
+                <div class="o_va_form_hint o_va_form_trigger" invisible="not model_id">
+                    <strong>¿Qué debe pasar para iniciar la regla?</strong>
+                    <p invisible="trigger">Elige un cambio en el registro, una fecha o un aviso de otra aplicación.</p>
+                    <p invisible="not x_visual_manual_trigger">La regla se ejecuta desde el lienzo, sobre el registro que elijas.</p>
+                    <p invisible="trigger != 'on_create_or_write' or x_visual_manual_trigger">Se evalúa al guardar. Puedes elegir qué campos deben cambiar.</p>
+                    <p invisible="trigger != 'on_create'">Se evalúa cuando se crea un registro, como al registrar un contacto.</p>
+                    <p invisible="trigger != 'on_write'">Se evalúa al guardar cambios en un registro existente.</p>
+                    <p invisible="trigger != 'on_unlink'">Se ejecuta cuando se elimina un registro del tipo elegido.</p>
+                    <p invisible="trigger != 'on_change'">Reacciona mientras alguien edita un campo en pantalla, incluso antes de guardar.</p>
+                    <p invisible="trigger not in ['on_stage_set', 'on_state_set', 'on_tag_set', 'on_priority_set']">Elige el valor que debe alcanzar el registro, como la etapa «Ganado» o una prioridad alta.</p>
+                    <p invisible="trigger != 'on_time'">Elige el campo de fecha y el plazo. Un número negativo programa la acción antes de esa fecha.</p>
+                    <p invisible="trigger not in ['on_time_created', 'on_time_updated']">Indica cuánto tiempo debe pasar desde la creación o la última actualización.</p>
+                    <p invisible="trigger != 'on_webhook'">La regla se inicia cuando otra aplicación envía una solicitud a la URL que genera Odoo.</p>
+                </div>
+                <widget name="visual_automation_quick_choices" options="{'kind': 'trigger'}" invisible="not model_id"/>
+            </xpath>
+            <xpath expr="//label[@for='trigger']" position="attributes">
+                <attribute name="string">Todos los disparadores</attribute>
+                <attribute name="invisible">x_visual_manual_trigger</attribute>
+            </xpath>
+            <xpath expr="//field[@name='trigger']" position="attributes">
+                <attribute name="invisible">x_visual_manual_trigger</attribute>
+            </xpath>
+            <xpath expr="//field[@name='trigger_field_ids']" position="attributes">
+                <attribute name="invisible" add="x_visual_manual_trigger" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='filter_pre_domain']" position="attributes">
+                <attribute name="string">Antes del cambio</attribute>
+                <attribute name="invisible" add="not trigger" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='filter_domain'][@groups='base.group_no_one']" position="attributes">
+                <attribute name="string">Registros que cumplen</attribute>
+                <attribute name="nolabel">1</attribute>
+                <attribute name="colspan">2</attribute>
+                <attribute name="invisible" add="not trigger" separator=" or "/>
+                <attribute name="options">{'model': 'model_name', 'in_dialog': False, 'foldable': True}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='filter_domain'][@groups='!base.group_no_one']" position="attributes">
+                <attribute name="colspan">2</attribute>
+                <attribute name="options">{'model': 'model_name', 'in_dialog': False, 'foldable': True}</attribute>
+            </xpath>
+            <xpath expr="(//label[@for='filter_domain'])[2]" position="replace"/>
+            <xpath expr="(//label[@for='filter_domain'])[1]" position="replace"/>
+            <xpath expr="//group[@invisible='not model_id'][group/label[@for='trigger']]/group/field[@name='filter_pre_domain']" position="before">
+                <div colspan="2" class="o_va_section_heading" invisible="not trigger or trigger in ['on_change', 'on_webhook']">
+                    <widget name="visual_automation_section_start" invisible="context.get('visual_automation_section') != 'conditions'"/>
+                    <strong><i class="fa fa-filter me-2" aria-hidden="true"/>Condiciones opcionales</strong>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='filter_pre_domain']" position="replace">
+                <div name="visual_previous_condition" colspan="2" groups="base.group_no_one"
+                     invisible="x_visual_manual_trigger or not trigger or trigger in ['on_create', 'on_unlink', 'on_change', 'on_webhook', 'on_time', 'on_time_created', 'on_time_updated']">
+                    <details class="o_va_previous_condition">
+                        <summary>Filtro avanzado: valor antes del cambio</summary>
+                        <field name="filter_pre_domain" nolabel="1" widget="domain"
+                               options="{'model': 'model_name', 'in_dialog': False, 'foldable': True}"/>
+                    </details>
+                    <span class="small text-muted" invisible="not filter_pre_domain or filter_pre_domain == '[]'">Hay un filtro previo configurado.</span>
+                </div>
+            </xpath>
+            <xpath expr="//field[@name='filter_domain'][@groups='!base.group_no_one']" position="after">
+                <xpath expr="//div[@name='visual_previous_condition']" position="move"/>
+            </xpath>
+            <xpath expr="//page[@name='actions']" position="attributes">
+                <attribute name="string">Acciones</attribute>
+                <attribute name="invisible">x_visual_tracking</attribute>
+            </xpath>
+            <xpath expr="//page[@name='actions']/field[@name='action_server_ids']" position="attributes">
+                <attribute name="context">{'default_model_id': model_id, 'form_view_ref': 'visual_automation.action_form'}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='action_server_ids']/kanban/control/create" position="attributes">
+                <attribute name="string">Agregar acción</attribute>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="attributes">
+                <attribute name="invisible">not model_id or not trigger</attribute>
+            </xpath>
+            <xpath expr="//page[@name='actions']/field[@name='action_server_ids']" position="before">
+                <widget name="visual_automation_section_start" invisible="context.get('visual_automation_section') != 'actions'"/>
+                <div class="o_va_section_heading">
+                    <strong><i class="fa fa-play me-2" aria-hidden="true"/>¿Qué hará Odoo?</strong>
+                </div>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="after">
+                <div class="small text-muted mt-2" invisible="not x_visual_tracking">Agrega o edita las acciones desde las tarjetas del flujo.</div>
+                <group invisible="x_visual_manual_trigger or not model_id or not trigger or not action_server_ids">
+                    <field name="active" string="Activar al guardar" widget="boolean_toggle"/>
+                    <div colspan="2" class="text-muted">Déjala inactiva para revisar la configuración antes de que se ejecute.</div>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_form" model="ir.ui.view">
+        <field name="name">visual.automation.action.form</field>
+        <field name="model">ir.actions.server</field>
+        <field name="inherit_id" ref="base_automation.ir_actions_server_view_form_automation"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/*[1]" position="before">
+                <div class="o_va_form_hint o_va_form_action">
+                    <strong>Elige qué debe hacer Odoo</strong>
+                    <p invisible="state != 'next_activity'">Selecciona la actividad, a quién se asigna y cuándo vence.</p>
+                    <p invisible="state != 'mail_post'">Redacta tu mensaje o elige uno existente. En el modo de envío, selecciona correo para enviarlo a los destinatarios.</p>
+                    <p invisible="state != 'object_write'">Selecciona el campo que cambiará y el valor que debe recibir.</p>
+                    <p invisible="state != 'object_create'">Indica el tipo de registro nuevo y completa sus valores.</p>
+                    <p invisible="state != 'multi'">Elige las acciones de Odoo que debe ejecutar este nodo. Se ejecutan en el orden indicado.</p>
+                    <p invisible="state in ['next_activity', 'mail_post', 'object_write', 'object_create', 'multi']">Selecciona un tipo y completa las opciones que aparecen debajo.</p>
+                </div>
+                <widget name="visual_automation_quick_choices" options="{'kind': 'action'}"/>
+                <widget name="visual_automation_mail_message" invisible="state != 'mail_post'"/>
+            </xpath>
+            <xpath expr="//field[@name='state']" position="attributes">
+                <attribute name="string">Todos los tipos de acción</attribute>
+            </xpath>
+            <xpath expr="//sheet/*[1]" position="before">
+                <group>
+                    <field name="base_automation_id" invisible="1"/>
+                    <field name="usage" invisible="1"/>
+                    <field name="x_visual_managed_rule_id" invisible="1"/>
+                    <field name="name" string="Nombre del paso" required="x_visual_managed_rule_id" invisible="not x_visual_managed_rule_id"/>
+                    <field name="x_visual_wait_minutes" invisible="not x_visual_managed_rule_id"/>
+                    <field name="x_visual_parallel" widget="boolean_toggle" invisible="not x_visual_managed_rule_id"/>
+                    <div colspan="2" class="text-muted small" invisible="not x_visual_managed_rule_id">Los pasos en paralelo comparten un punto de inicio. Cada acción tiene su propia espera y el flujo continúa cuando terminan todas.</div>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="mail_form" model="ir.ui.view">
+        <field name="name">visual.automation.mail.form</field>
+        <field name="model">mail.template</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Mensaje de correo">
+                <sheet>
+                    <field name="model" invisible="1"/>
+                    <field name="can_write" invisible="1"/>
+                    <group>
+                        <field name="name" string="Nombre interno" placeholder="Ej. Bienvenida para nuevos clientes" required="1" readonly="id and not can_write"/>
+                        <field name="model_id" invisible="1"/>
+                        <field name="use_default_to" string="Usar destinatarios del registro" readonly="id and not can_write"/>
+                        <field name="email_to" string="Para" invisible="use_default_to" readonly="id and not can_write" placeholder="correo@empresa.com"/>
+                        <field name="email_cc" string="Con copia" invisible="use_default_to" readonly="id and not can_write"/>
+                        <field name="subject" string="Asunto" required="1" readonly="id and not can_write" options="{'dynamic_placeholder': True}"/>
+                    </group>
+                    <separator string="Mensaje"/>
+                    <field name="body_html" widget="html_mail" readonly="id and not can_write"
+                           options="{'dynamic_placeholder': True, 'disableVideo': True}" placeholder="Escribe el mensaje que recibirán tus destinatarios"/>
+                    <div class="text-muted small mb-3">Escribe /field en el mensaje para insertar datos del registro.</div>
+                    <group>
+                        <field name="attachment_ids" string="Archivos adjuntos" widget="many2many_binary" readonly="id and not can_write"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+</odoo>

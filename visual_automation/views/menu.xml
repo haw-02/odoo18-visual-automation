@@ -1,0 +1,8 @@
+<odoo>
+    <record id="editor" model="ir.actions.client">
+        <field name="name">Automatizaciones</field>
+        <field name="tag">visual_automation.editor</field>
+    </record>
+    <menuitem id="root" name="Automatizaciones" action="editor" groups="base.group_system" sequence="75"
+              web_icon="visual_automation,static/description/icon.png"/>
+</odoo>

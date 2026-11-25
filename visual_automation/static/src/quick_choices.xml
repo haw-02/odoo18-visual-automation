@@ -1,0 +1,27 @@
+<templates xml:space="preserve">
+    <t t-name="visual_automation.MailMessage">
+        <div t-if="!props.readonly and props.record.data.model_id" class="o_va_mail_tools">
+            <button class="btn btn-primary" type="button" t-on-click="() => this.open(true)">
+                <i class="fa fa-pencil me-1" aria-hidden="true"/>Redactar mensaje
+            </button>
+            <button t-if="props.record.data.template_id" class="btn btn-secondary" type="button" t-on-click="() => this.open(false)">
+                Editar mensaje elegido
+            </button>
+            <small t-if="props.record.data.template_id" class="text-muted d-block mt-2">Editar un mensaje compartido también lo cambia donde se usa.</small>
+        </div>
+    </t>
+    <t t-name="visual_automation.SectionStart">
+        <div t-ref="anchor" class="o_va_section_anchor" aria-hidden="true"/>
+    </t>
+    <t t-name="visual_automation.QuickChoices">
+        <div t-if="!props.readonly and choices.length" class="o_va_quick_choices" t-att-class="'o_va_quick_' + props.kind">
+            <button t-foreach="choices" t-as="choice" t-key="choice.value" type="button"
+                    class="o_va_choice" t-att-class="{'is-selected': this.isSelected(choice)}"
+                    t-att-aria-pressed="this.isSelected(choice) ? 'true' : 'false'"
+                    t-att-disabled="state.busy" t-on-click="() => this.choose(choice)">
+                <i class="fa" t-att-class="choice.icon" aria-hidden="true"/>
+                <span><strong t-esc="choice.title"/><small t-esc="choice.detail"/></span>
+            </button>
+        </div>
+    </t>
+</templates>

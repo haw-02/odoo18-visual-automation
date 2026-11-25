@@ -1,0 +1,60 @@
+<odoo>
+    <record id="canvas_positions" model="ir.model.fields">
+        <field name="name">x_visual_canvas_positions</field>
+        <field name="field_description">Posiciones del flujo</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="ttype">text</field>
+    </record>
+    <record id="manual_mode" model="ir.model.fields">
+        <field name="name">x_visual_manual_trigger</field>
+        <field name="field_description">Disparador manual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="ttype">boolean</field>
+    </record>
+    <record id="manual_current_user" model="ir.model.fields">
+        <field name="name">x_visual_manual_current_user</field>
+        <field name="field_description">Ejecutar con mi usuario, sin selector</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="ttype">boolean</field>
+    </record>
+    <record id="detached_action_owner" model="ir.model.fields">
+        <field name="name">x_visual_detached_rule_id</field>
+        <field name="field_description">Regla visual desconectada</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">many2one</field>
+        <field name="relation">base.automation</field>
+        <field name="on_delete">cascade</field>
+    </record>
+    <record id="run_manual_rule" model="ir.actions.server">
+        <field name="name">Ejecutar regla visual manual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not env.user.has_group('base.group_system') or not record:
+    raise UserError('Solo un administrador puede ejecutar esta automatización.')
+record.check_access('write')
+if not record.x_visual_manual_trigger or record.active:
+    raise UserError('Esta regla debe tener un disparador manual y estar fuera de la ejecución automática.')
+if not record.action_server_ids:
+    raise UserError('Conecta al menos una acción antes de ejecutar la regla.')
+record_id = env.context.get('visual_target_record_id')
+if record.x_visual_manual_current_user and record.model_name == 'res.users':
+    record_id = env.uid
+if not isinstance(record_id, int) or record_id <= 0:
+    raise UserError('Selecciona un registro válido.')
+target = env[record.model_name].browse(record_id).exists()
+if not target:
+    raise UserError('El registro seleccionado ya no existe.')
+target.check_access('read')
+matching, domain = record._filter_post_export_domain(target)
+if not matching:
+    raise UserError('El registro elegido no cumple las condiciones de la regla.')
+if not record.x_visual_tracking:
+    env.ref('visual_automation.setup_tracking').with_context(active_model='base.automation', active_id=record.id, active_ids=record.ids).run()
+action = env.ref('visual_automation.queue_rule').with_context(
+    active_model='base.automation', active_id=record.id, active_ids=record.ids,
+    visual_target_record_id=matching.id, domain_post=domain,
+).run()
+        ]]></field>
+    </record>
+</odoo>

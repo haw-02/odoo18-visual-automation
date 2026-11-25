@@ -1,0 +1,341 @@
+<templates xml:space="preserve">
+    <t t-name="visual_automation.Editor">
+        <div class="o_visual_automation h-100">
+            <header class="o_va_header">
+                <div class="d-flex align-items-center gap-3">
+                    <img class="o_va_brand" src="/visual_automation/static/description/icon.png" alt=""/>
+                    <div>
+                        <h1 class="h3 m-0">Automatizaciones</h1>
+                        <p class="m-0 text-muted">Configura cómo responde Odoo a los eventos de tu negocio.</p>
+                    </div>
+                </div>
+                <button t-if="state.page === 'workflows'" class="btn btn-primary" t-on-click="() => this.edit(null)"><i class="fa fa-plus me-2" aria-hidden="true"/>Nuevo workflow</button>
+            </header>
+            <nav class="o_va_navigation" aria-label="Apartados de Automatizaciones">
+                <button type="button" t-att-class="{'is-current': state.page === 'home'}"
+                        t-att-aria-pressed="state.page === 'home' ? 'true' : 'false'"
+                        t-on-click="() => this.state.page = 'home'"><i class="fa fa-home me-2" aria-hidden="true"/>Inicio</button>
+                <button type="button" t-att-class="{'is-current': state.page === 'workflows'}"
+                        t-att-aria-pressed="state.page === 'workflows' ? 'true' : 'false'"
+                        t-on-click="() => this.state.page = 'workflows'"><i class="fa fa-random me-2" aria-hidden="true"/>Workflows</button>
+            </nav>
+            <div class="o_visual_automation_layout" t-att-class="{'o_va_home_layout': state.page === 'home', 'o_va_has_steps': state.page === 'workflows' and state.selected}">
+                <aside t-if="state.page === 'workflows'" class="o_va_workflow_sidebar p-3 bg-view border-end">
+                    <h2 class="h6 mb-3">Workflows</h2>
+                    <div t-if="state.rules.length" class="o_va_search mb-3">
+                        <i class="fa fa-search" aria-hidden="true"/>
+                        <input class="form-control" placeholder="Buscar workflows" aria-label="Buscar workflows" t-model="state.query"/>
+                    </div>
+                    <div class="list-group">
+                        <button t-foreach="filteredRules" t-as="rule" t-key="rule.id"
+                                class="list-group-item list-group-item-action"
+                                t-att-class="{active: state.selected?.id === rule.id}"
+                                t-on-click="() => this.select(rule)">
+                            <strong t-esc="rule.name"/>
+                            <span class="d-block small" t-esc="this.usesCurrentUser(rule) ? 'Manual · ejecución directa' : rule.model_id[1]"/>
+                        </button>
+                    </div>
+                    <p t-if="!filteredRules.length" class="text-muted small" t-esc="state.rules.length ? 'No encontramos coincidencias.' : 'Tus workflows aparecerán aquí.'"/>
+                </aside>
+                <main class="o_va_flow_scroll p-3 p-md-4">
+                    <t t-set="rule" t-value="state.page === 'workflows' ? state.selected : null"/>
+                    <t t-if="rule">
+                        <div class="o_va_rule">
+                            <div>
+                                <h2 class="h4 mb-1" t-esc="rule.name"/>
+                                <span class="o_va_status" t-att-class="{'is-active': rule.active}" t-esc="rule.x_visual_manual_trigger ? 'Manual' : rule.active ? 'Activa' : 'Inactiva'"/>
+                                <div class="o_va_last_result" t-if="state.runningRuleId === rule.id or state.latestRun">
+                                    <span class="text-muted small">Última ejecución</span>
+                                    <RunStatus value="state.runningRuleId === rule.id ? 'Ejecutando' : state.latestRun.x_status"/>
+                                </div>
+                            </div>
+                            <div class="o_va_rule_actions d-flex flex-wrap gap-2">
+                                <button t-if="rule.x_visual_manual_trigger" class="btn btn-primary"
+                                        t-att-disabled="!state.actions.length or state.runningRuleId === rule.id" t-on-click="() => this.runManual(rule)">Ejecutar manualmente</button>
+                                <button class="btn btn-outline-primary" t-on-click="() => this.preview(rule)">Probar con un registro</button>
+                                <button t-if="rule.x_visual_tracking" class="btn btn-outline-secondary" t-on-click="() => this.history(rule)">Historial</button>
+                                <button t-if="!rule.x_visual_tracking and state.actions.length"
+                                        class="btn btn-outline-secondary" t-on-click="() => this.enableTracking(rule)">Activar historial y esperas</button>
+                                <button class="btn btn-secondary" t-on-click="() => this.edit(rule)">Editar regla</button>
+                                <button class="btn btn-outline-danger" t-on-click="() => this.confirmDelete(rule)">
+                                    <i class="fa fa-trash-o me-1" aria-hidden="true"/>Eliminar regla
+                                </button>
+                            </div>
+                        </div>
+                        <div class="o_va_graph_toolbar">
+                            <span t-if="state.connection" role="status">Salida <strong t-esc="state.connection.label"/> seleccionada. Elige el puerto de entrada del destino.</span>
+                            <span t-else="">Conecta una salida con la entrada de otro nodo.</span>
+                            <button t-if="state.connection" class="btn btn-link btn-sm" t-on-click="cancelConnection">Cancelar conexión</button>
+                            <div class="btn-group ms-auto" aria-label="Zoom del flujo">
+                                <button class="btn btn-sm btn-outline-secondary" aria-label="Alejar" t-on-click="() => this.changeZoom(-0.1)">−</button>
+                                <button class="btn btn-sm btn-outline-secondary" t-on-click="() => this.state.zoom = 1"><t t-esc="Math.round(state.zoom * 100)"/>%</button>
+                                <button class="btn btn-sm btn-outline-secondary" aria-label="Acercar" t-on-click="() => this.changeZoom(0.1)">+</button>
+                            </div>
+                            <button class="btn btn-sm btn-outline-secondary" title="Restablecer posiciones" aria-label="Restablecer posiciones"
+                                    t-on-click="() => this.resetLayout(rule)"><i class="fa fa-th-large" aria-hidden="true"/></button>
+                        </div>
+                        <t t-set="diagram" t-value="branchDiagram"/>
+                        <div class="o_va_graph_viewport" aria-label="Editor de nodos" t-ref="graphViewport"
+                             t-att-class="{'is-panning': state.panning}"
+                             t-on-pointerdown="beginPan" t-on-mousedown="preventMiddleDefault" t-on-auxclick="preventMiddleDefault">
+                            <div class="o_va_graph_extent" t-att-style="'width:' + diagram.width * state.zoom + 'px;height:' + diagram.height * state.zoom + 'px'">
+                                <div class="o_va_graph_canvas" t-ref="graphCanvas" t-on-dragover.prevent="updateConnector"
+                                     t-att-style="'width:' + diagram.width + 'px;height:' + diagram.height + 'px;transform:scale(' + state.zoom + ')'">
+                                    <svg class="o_va_graph_wires" width="100%" height="100%" aria-label="Conexiones">
+                                        <defs>
+                                            <marker id="va-edge-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                                <path d="M 0 0 L 10 5 L 0 10 Z" fill="#9376b5"/>
+                                            </marker>
+                                        </defs>
+                                        <g t-foreach="diagram.edges" t-as="edge" t-key="edge.id">
+                                            <path class="o_va_wire_line" t-att-d="edge.path" marker-end="url(#va-edge-tip)"/>
+                                            <path t-if="edge.target.kind === 'action'" class="o_va_wire_hit" t-att-d="edge.path"
+                                                  t-on-click="() => this.editConnections(rule, edge.target)">
+                                                <title t-esc="edge.label ? 'Editar conexión · ' + edge.label : 'Editar conexión'"/>
+                                            </path>
+                                        </g>
+                                        <path t-if="state.connection" class="o_va_wire_preview"
+                                              t-att-d="this.connectorPreview(diagram)" marker-end="url(#va-edge-tip)"/>
+                                    </svg>
+                                    <t t-foreach="diagram.edges" t-as="edge" t-key="edge.id">
+                                        <button t-if="edge.target.kind === 'action'" type="button" class="o_va_wire_delete"
+                                                t-att-style="'left:' + edge.x + 'px;top:' + edge.y + 'px'"
+                                                t-att-aria-label="'Desconectar ' + edge.source.name + ' de ' + edge.target.name"
+                                                title="Desconectar cable" t-att-disabled="state.saving"
+                                                t-on-click="() => this.disconnectEdge(rule, edge)"><i class="fa fa-trash-o" aria-hidden="true"/></button>
+                                    </t>
+                                    <article t-foreach="diagram.nodes" t-as="node" t-key="node.id"
+                                             class="o_va_graph_node o_visual_automation_node"
+                                             t-att-class="{'o_va_node_running': this.isStepRunning(node) or this.stepStatus(node) === 'Pendiente',
+                                                  'is-trigger': node.kind === 'trigger', 'is-condition': node.kind === 'condition',
+                                                  'is-decision': this.decision(node), 'is-disconnected': node.x_visual_graph_disconnected}"
+                                             t-att-style="'left:' + node.x + 'px;top:' + node.y + 'px;height:' + node.height + 'px'"
+                                             t-on-dragover.prevent="" t-on-drop.prevent="() => node.kind === 'action' and this.connectNode(rule, node)">
+                                        <div class="o_va_graph_node_header" t-on-pointerdown="(event) => this.beginNodeMove(event, node)">
+                                            <i class="fa" t-att-class="node.icon" aria-hidden="true"/>
+                                            <span t-esc="node.kind === 'trigger' ? 'Disparador' : node.kind === 'condition' ? 'Condiciones' : this.decision(node)?.kind === 'if' ? 'IF' : this.decision(node) ? 'Switch' : 'Acción'"/>
+                                            <div t-if="node.kind === 'action'" class="o_va_graph_node_controls">
+                                                <button type="button" title="Editar conexiones" t-att-aria-label="'Conexiones de ' + node.name"
+                                                        t-on-click="() => this.editConnections(rule, node)"><i class="fa fa-code-fork" aria-hidden="true"/></button>
+                                                <button type="button" title="Eliminar paso" t-att-aria-label="'Eliminar paso ' + node.name"
+                                                        t-on-click="() => this.confirmDeleteStep(rule, node)"><i class="fa fa-trash-o" aria-hidden="true"/></button>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="o_va_graph_edit" t-att-title="node.name"
+                                                t-on-click="() => node.kind === 'action' ? this.editAction(node) : this.edit(rule, node.kind === 'condition' ? 'conditions' : 'trigger')">
+                                            <strong t-esc="node.name"/>
+                                        </button>
+                                        <button t-if="node.kind === 'action'" type="button" class="o_va_graph_input"
+                                                t-att-aria-label="'Entrada de ' + node.name" title="Entrada"
+                                                t-att-disabled="!state.connection or state.connection.source === node.id"
+                                                t-on-click="() => this.connectNode(rule, node)"/>
+                                        <div class="o_va_graph_outputs" t-if="node.kind !== 'trigger'">
+                                            <button t-foreach="node.ports" t-as="port" t-key="port.key" class="o_va_graph_output" draggable="true" type="button"
+                                                    t-att-aria-label="node.name + ' · ' + port.label"
+                                                    t-att-class="{'is-selected': state.connection?.source === node.id and state.connection?.output === port.key}"
+                                                    t-on-click="(event) => this.startConnection(event, node.id, port.key, port.label)"
+                                                    t-on-dragstart="(event) => this.dragConnection(event, node.id, port.key, port.label)"
+                                                    t-on-dragend="cancelConnection"><span t-esc="port.label"/></button>
+                                        </div>
+                                        <i t-else="" class="o_va_graph_trigger_port" aria-hidden="true"/>
+                                        <div class="o_va_graph_result">
+                                            <small t-if="node.x_visual_graph_disconnected" class="text-muted">Desconectado</small>
+                                            <RunStatus t-elif="this.stepStatus(node)" value="this.stepStatus(node)"/>
+                                            <small t-elif="node.x_visual_wait_minutes" class="text-muted"><t t-esc="node.x_visual_wait_minutes"/> min de espera</small>
+                                        </div>
+                                    </article>
+                                </div>
+                            </div>
+                        </div>
+                        <section t-if="state.detached.length" class="o_va_detached_steps mt-3">
+                            <h3 class="h6">Acciones desconectadas</h3>
+                            <div t-foreach="state.detached" t-as="step" t-key="step.id" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <button class="btn btn-link p-0" t-esc="step.name" t-on-click="() => this.editAction(step)"/>
+                                <button class="btn btn-sm btn-outline-secondary" t-on-click="() => this.reconnectStep(step.id)">Reconectar</button>
+                                <button class="btn btn-sm btn-outline-danger" title="Eliminar paso" t-att-aria-label="'Eliminar paso ' + step.name"
+                                        t-on-click="() => this.confirmDeleteStep(rule, step)"><i class="fa fa-trash-o" aria-hidden="true"/></button>
+                            </div>
+                        </section>
+
+                    </t>
+                    <section t-elif="state.page === 'home'" class="o_va_empty">
+                        <div class="o_va_empty_intro">
+                            <h2>Automatiza tu trabajo en Odoo</h2>
+                            <p class="text-muted">Elige qué inicia el workflow, a qué registros aplica y qué debe hacer Odoo.</p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button class="btn btn-primary" t-on-click="() => this.edit(null)"><i class="fa fa-plus me-2" aria-hidden="true"/>Nuevo workflow</button>
+                                <button class="btn btn-outline-primary" t-on-click="() => this.state.page = 'workflows'">Ver workflows</button>
+                            </div>
+                        </div>
+                        <div class="o_visual_automation_flow" aria-label="Ejemplo de flujo">
+                            <div class="o_visual_automation_node o_va_trigger">
+                                <span class="o_va_icon fa fa-bolt" aria-hidden="true"/>
+                                <span><small>Disparador</small><strong>Se confirma un pedido</strong></span>
+                            </div>
+                            <div class="o_visual_automation_connector" aria-hidden="true"/>
+                            <div class="o_visual_automation_node o_va_condition">
+                                <span class="o_va_icon fa fa-filter" aria-hidden="true"/>
+                                <span><small>Condición</small><strong>El total supera RD$50,000</strong></span>
+                            </div>
+                            <div class="o_visual_automation_connector" aria-hidden="true"/>
+                            <div class="o_visual_automation_node o_va_action">
+                                <span class="o_va_icon fa fa-play" aria-hidden="true"/>
+                                <span><small>Acción</small><strong>Crear actividad de revisión</strong></span>
+                            </div>
+                            <p class="small text-muted text-center m-0 mt-3">Ejemplo de workflow de ventas</p>
+                        </div>
+                    </section>
+                    <section t-else="" class="o_va_workflows_placeholder">
+                        <h2 class="h5" t-esc="state.rules.length ? 'Selecciona un workflow' : 'Todavía no hay workflows'"/>
+                        <p class="text-muted mb-0" t-esc="state.rules.length ? 'Abre un workflow de la lista para ver sus pasos y editarlo.' : 'Pulsa Nuevo workflow para crear el primero.'"/>
+                    </section>
+                </main>
+                <aside t-if="state.page === 'workflows' and state.selected" class="o_va_quick_sidebar" aria-label="Pasos rápidos">
+                    <div class="o_va_steps_desktop">
+                        <h2 class="h6 mb-3">Pasos rápidos</h2>
+                        <t t-call="visual_automation.QuickStepList"/>
+                    </div>
+                    <details class="o_va_steps_menu">
+                        <summary class="btn btn-outline-primary"><i class="fa fa-plus me-1" aria-hidden="true"/>Pasos rápidos <i class="fa fa-angle-up ms-1" aria-hidden="true"/></summary>
+                        <div class="o_va_steps_panel">
+                            <t t-call="visual_automation.QuickStepList"/>
+                        </div>
+                    </details>
+                </aside>
+            </div>
+        </div>
+    </t>
+    <t t-name="visual_automation.QuickStepList">
+        <button t-foreach="quickSteps" t-as="preset" t-key="preset.value" type="button"
+                class="o_va_step_choice o_va_action" t-on-click="(event) => this.selectQuickStep(event, preset)">
+            <span class="o_va_icon fa" t-att-class="preset.icon" aria-hidden="true"/>
+            <span><strong t-esc="preset.title"/><small t-esc="preset.detail"/></span>
+            <i class="fa fa-plus o_va_step_plus" aria-hidden="true"/>
+        </button>
+    </t>
+    <t t-name="visual_automation.RunStatus">
+        <span class="o_va_run_status" t-att-class="'o_va_run_' + appearance.tone">
+            <span class="o_va_run_indicator"><i class="fa" t-att-class="appearance.icon" aria-hidden="true"/></span>
+            <span t-esc="props.value"/>
+        </span>
+    </t>
+    <t t-name="visual_automation.ConnectionsDialog">
+        <Dialog title="'Conexiones de la acción'" size="'md'">
+            <h2 class="h5" t-esc="props.node.name"/>
+            <p>Elige qué acciones deben terminar antes de que empiece este nodo.</p>
+            <p class="small text-muted">Sin entradas, empieza al dispararse el workflow. Si varias acciones eligen la misma entrada, se abren varias ramas.</p>
+            <div t-foreach="props.otherNodes" t-as="node" t-key="node.id" class="border rounded p-2 mb-2">
+                <label class="d-flex align-items-center gap-2">
+                    <input class="form-check-input mt-0" type="checkbox" t-att-checked="state.parents.includes(node.id)"
+                           t-on-change="() => this.toggle(node.id)"/>
+                    <span t-esc="node.name"/>
+                </label>
+                <label t-if="node.ports.length and state.parents.includes(node.id)" class="d-block mt-2">
+                    <span class="small">Salida de <t t-esc="node.name"/></span>
+                    <select class="form-select" t-model="state.outputs[node.id]">
+                        <option value="">Cualquier salida</option>
+                        <option t-foreach="node.ports" t-as="port" t-key="port.key" t-att-value="port.key" t-esc="port.label"/>
+                    </select>
+                </label>
+            </div>
+            <t t-set-slot="footer">
+                <button class="btn btn-primary" t-att-disabled="state.saving" t-on-click="save">Guardar conexiones</button>
+                <button class="btn btn-secondary" t-att-disabled="state.saving" t-on-click="props.close">Cancelar</button>
+            </t>
+        </Dialog>
+    </t>
+    <t t-name="visual_automation.DecisionDialog">
+        <Dialog title="props.kind === 'if' ? 'Configurar IF' : 'Configurar Switch'" size="'md'">
+            <label class="d-block mb-3">
+                <span>Nombre del nodo</span>
+                <input class="form-control" t-model="state.name"/>
+            </label>
+            <label class="d-block mb-3">
+                <span>Campo del registro</span>
+                <select class="form-select" t-on-change="setField">
+                    <option value="" t-att-selected="!state.field">Selecciona un campo</option>
+                    <option t-foreach="props.fields" t-as="item" t-key="item.name" t-att-value="item.name"
+                            t-att-selected="state.field === item.name" t-esc="item.string"/>
+                </select>
+            </label>
+            <div t-if="field">
+                <div t-foreach="state.cases" t-as="item" t-key="item.key" class="border rounded p-3 mb-2">
+                    <label t-if="props.kind === 'switch'" class="d-block mb-2">
+                        <span>Nombre de la salida</span><input class="form-control" t-model="item.label"/>
+                    </label>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <label class="flex-grow-1"><span>Comparación</span>
+                            <select class="form-select" t-model="item.operator">
+                                <option value="=">Es igual a</option>
+                                <option value="!=">Es distinto de</option>
+                                <option t-if="numeric" value="&gt;">Es mayor que</option>
+                                <option t-if="numeric" value="&lt;">Es menor que</option>
+                                <option t-if="field.type === 'char' or field.type === 'text'" value="ilike">Contiene</option>
+                            </select>
+                        </label>
+                        <label class="flex-grow-1"><span>Valor</span>
+                            <select t-if="field.type === 'boolean'" class="form-select" t-model="item.value">
+                                <option value="true">Sí</option><option value="false">No</option>
+                            </select>
+                            <select t-elif="field.type === 'selection'" class="form-select" t-model="item.value">
+                                <option value="">Selecciona un valor</option>
+                                <option t-foreach="field.selection" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-esc="choice[1]"/>
+                            </select>
+                            <input t-else="" class="form-control" t-model="item.value"/>
+                        </label>
+                    </div>
+                    <button t-if="props.kind === 'switch' and state.cases.length &gt; 1" type="button" class="btn btn-link text-danger px-0 mt-1"
+                            t-on-click="() => state.cases.splice(item_index, 1)">Quitar caso</button>
+                </div>
+                <p class="small text-muted" t-esc="props.kind === 'if' ? 'La salida No se usa si la condición no se cumple.' : 'Se usa el primer caso que coincida. Si ninguno coincide, se usa Sin coincidencia.'"/>
+                <button t-if="props.kind === 'switch'" type="button" class="btn btn-outline-primary" t-on-click="addCase">Agregar caso</button>
+            </div>
+            <p t-if="state.error" role="alert" class="text-danger mt-2" t-esc="state.error"/>
+            <t t-set-slot="footer">
+                <button type="button" class="btn btn-primary" t-att-disabled="state.saving" t-on-click="save">Guardar nodo</button>
+                <button type="button" class="btn btn-secondary" t-att-disabled="state.saving" t-on-click="props.close">Cancelar</button>
+            </t>
+        </Dialog>
+    </t>
+    <t t-name="visual_automation.ExecutionDialog">
+        <Dialog title="props.title" size="'lg'">
+            <t t-if="props.preview" t-set="preview" t-value="props.preview"/>
+            <section t-if="props.preview">
+                <div class="alert mb-3" t-att-class="preview.matches ? 'alert-success' : 'alert-warning'">
+                    <strong t-esc="preview.target"/>
+                    <div t-esc="preview.matches ? 'Cumple el filtro del registro actual.' : 'No cumple el filtro del registro actual.'"/>
+                    <div t-if="preview.previous" class="small">La condición anterior al cambio necesita una actualización real para evaluarse.</div>
+                </div>
+                <p>Vista previa. La prueba no envía correos ni aplica cambios.</p>
+                <div t-foreach="preview.steps" t-as="step" t-key="step_index" class="border rounded p-3 mb-2">
+                    <strong t-esc="step.name"/>
+                    <div t-if="step.parallel" class="text-muted">En paralelo con el paso anterior</div>
+                    <div t-if="step.wait" class="text-muted">Espera de <t t-esc="step.wait"/> minutos</div>
+                    <div t-if="step.error" class="text-danger" t-esc="step.error"/>
+                    <t t-if="step.subject !== undefined">
+                        <div class="mt-2"><strong>Para</strong> <t t-esc="step.to || 'Sin destinatario resuelto'"/></div>
+                        <div t-if="step.cc"><strong>Con copia</strong> <t t-esc="step.cc"/></div>
+                        <div><strong>Asunto</strong> <t t-esc="step.subject"/></div>
+                        <pre class="mt-2 mb-0 o_va_mail_preview" t-esc="this.mailText(step.body)"/>
+                    </t>
+                </div>
+                <p t-if="!preview.steps.length" class="text-muted">La regla no tiene acciones conectadas.</p>
+            </section>
+            <section t-else="">
+                <p t-if="!state.runs.length" class="text-muted">Todavía no hay ejecuciones registradas.</p>
+                <details t-foreach="state.runs" t-as="run" t-key="run.id" class="border rounded p-3 mb-2">
+                    <summary><strong t-esc="run.x_name"/> <RunStatus value="run.x_status"/> <span class="text-muted small">(<t t-esc="run.create_date"/> UTC)</span></summary>
+                    <p t-if="run.x_status === 'Pendiente'" class="small text-muted mt-2 mb-1">Siguiente paso a partir de <t t-esc="run.x_due"/> UTC</p>
+                    <div t-foreach="run.steps" t-as="step" t-key="step.id" class="mt-2 border-top pt-2">
+                        <strong t-esc="step.name"/> <RunStatus value="step.status"/>
+                        <small t-if="step.date" class="text-muted"> · <t t-esc="step.date"/> UTC</small>
+                        <p t-if="step.error" class="text-danger mb-0" t-esc="step.error"/>
+                    </div>
+                </details>
+            </section>
+            <t t-set-slot="footer">
+                <button class="btn btn-secondary" t-on-click="props.close">Cerrar</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

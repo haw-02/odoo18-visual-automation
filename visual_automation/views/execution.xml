@@ -1,0 +1,496 @@
+<odoo>
+    <record id="model_visual_run" model="ir.model">
+        <field name="name">Ejecución de automatización</field>
+        <field name="model">x_visual_automation_run</field>
+    </record>
+    <record id="run_admin_access" model="ir.model.access">
+        <field name="name">visual.automation.run.admin</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="run_name" model="ir.model.fields">
+        <field name="name">x_name</field>
+        <field name="field_description">Registro</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="ttype">char</field>
+    </record>
+    <record id="run_rule" model="ir.model.fields">
+        <field name="name">x_rule_id</field>
+        <field name="field_description">Regla</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="ttype">many2one</field>
+        <field name="relation">base.automation</field>
+        <field name="on_delete">cascade</field>
+    </record>
+    <record id="run_due" model="ir.model.fields">
+        <field name="name">x_due</field>
+        <field name="field_description">Siguiente paso</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="ttype">datetime</field>
+        <field name="index" eval="True"/>
+    </record>
+    <record id="run_status" model="ir.model.fields">
+        <field name="name">x_status</field>
+        <field name="field_description">Estado</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="ttype">char</field>
+        <field name="index" eval="True"/>
+    </record>
+    <record id="run_payload" model="ir.model.fields">
+        <field name="name">x_data</field>
+        <field name="field_description">Pasos y resultados</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="ttype">text</field>
+    </record>
+    <record id="action_wait" model="ir.model.fields">
+        <field name="name">x_visual_wait_minutes</field>
+        <field name="field_description">Espera antes de esta acción (minutos)</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">integer</field>
+    </record>
+    <record id="parallel_action" model="ir.model.fields">
+        <field name="name">x_visual_parallel</field>
+        <field name="field_description">Ejecutar en paralelo con el paso anterior</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">boolean</field>
+    </record>
+    <record id="node_dependencies" model="ir.model.fields">
+        <field name="name">x_visual_dependencies</field>
+        <field name="field_description">Conexiones de entrada</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">text</field>
+    </record>
+    <record id="node_decision" model="ir.model.fields">
+        <field name="name">x_visual_decision</field>
+        <field name="field_description">Configuración de decisión</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">text</field>
+    </record>
+    <record id="node_route_inputs" model="ir.model.fields">
+        <field name="name">x_visual_route_inputs</field>
+        <field name="field_description">Salidas conectadas a este nodo</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">text</field>
+    </record>
+    <record id="node_disconnected" model="ir.model.fields">
+        <field name="name">x_visual_graph_disconnected</field>
+        <field name="field_description">Nodo sin entrada</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">boolean</field>
+    </record>
+    <record id="tracking_mode" model="ir.model.fields">
+        <field name="name">x_visual_tracking</field>
+        <field name="field_description">Historial y esperas</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="ttype">boolean</field>
+    </record>
+    <record id="managed_owner" model="ir.model.fields">
+        <field name="name">x_visual_managed_rule_id</field>
+        <field name="field_description">Regla con historial</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">many2one</field>
+        <field name="relation">base.automation</field>
+        <field name="on_delete">cascade</field>
+    </record>
+    <record id="dispatcher_owner" model="ir.model.fields">
+        <field name="name">x_visual_dispatcher_rule_id</field>
+        <field name="field_description">Regla del despachador</field>
+        <field name="model_id" ref="base.model_ir_actions_server"/>
+        <field name="ttype">many2one</field>
+        <field name="relation">base.automation</field>
+        <field name="on_delete">cascade</field>
+    </record>
+    <record id="setup_tracking" model="ir.actions.server">
+        <field name="name">Configurar historial visual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not env.user.has_group('base.group_system') or not record:
+    raise UserError('Solo un administrador puede configurar la ejecución.')
+record.check_access('write')
+if record.trigger in ('on_change', 'on_unlink', 'on_webhook'):
+    raise UserError('El historial programado está disponible para disparadores sobre registros guardados.')
+server_actions = env['ir.actions.server']
+dispatcher = record.action_server_ids.filtered('x_visual_dispatcher_rule_id')
+order = env.context.get('visual_step_order')
+if dispatcher and order:
+    attach_id = env.context.get('visual_attach_id')
+    selected = server_actions.search([('x_visual_managed_rule_id', '=', record.id)])
+    if attach_id:
+        detached = server_actions.browse(attach_id).exists()
+        if not detached or detached.x_visual_detached_rule_id != record or detached.base_automation_id or detached.model_id != record.model_id:
+            raise UserError('La acción desconectada no pertenece a esta regla.')
+        selected |= detached
+    if len(order) != len(selected) or set(order) != set(selected.ids):
+        raise UserError('Los pasos cambiaron. Vuelve a cargar la regla.')
+    for index, step_id in enumerate(order):
+        values = {'sequence': (index + 1) * 10}
+        if step_id == attach_id:
+            values.update({'x_visual_managed_rule_id': record.id, 'x_visual_detached_rule_id': False})
+        selected.browse(step_id).write(values)
+elif not dispatcher:
+    if not record.action_server_ids and not env.context.get('visual_allow_empty'):
+        raise UserError('Agrega al menos una acción.')
+    record.action_server_ids.write({'x_visual_managed_rule_id': record.id, 'base_automation_id': False})
+    server_actions.create({
+        'name': 'Programar ejecución visual',
+        'model_id': record.model_id.id,
+        'state': 'code',
+        'usage': 'base_automation',
+        'base_automation_id': record.id,
+        'x_visual_dispatcher_rule_id': record.id,
+        'code': "env.ref('visual_automation.queue_rule').with_context(active_model='base.automation', active_id=%d, active_ids=[%d], visual_target_record_id=record.id).run()" % (record.id, record.id),
+    })
+    record.write({'x_visual_tracking': True})
+        ]]></field>
+    </record>
+    <record id="describe_graph" model="ir.actions.server">
+        <field name="name">Configurar conexiones visuales</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not record or (not env.su and not env.user.has_group('base.group_system')):
+    raise UserError('No puedes configurar estas conexiones.')
+nodes = env['ir.actions.server'].search([('x_visual_managed_rule_id', '=', record.id)], order='sequence, id')
+node_id = env.context.get('visual_node_id')
+proposed = env.context.get('visual_parents')
+proposed_outputs = env.context.get('visual_parent_outputs') or {}
+if node_id:
+    record.check_access('write')
+    if node_id not in nodes.ids or not isinstance(proposed, list):
+        raise UserError('El nodo seleccionado no pertenece al workflow.')
+graph = {}
+outputs = {}
+options = {}
+for node in nodes:
+    if node.x_visual_decision:
+        decision = json.loads(node.x_visual_decision)
+        options[str(node.id)] = ['yes', 'no'] if decision['kind'] == 'if' else [case['key'] for case in decision['cases']] + ['default']
+previous = []
+current = []
+for index, node in enumerate(nodes):
+    if index and not node.x_visual_parallel:
+        previous = current
+        current = []
+    if node.id == node_id:
+        parents = proposed
+    else:
+        parents = json.loads(node.x_visual_dependencies) if node.x_visual_dependencies else previous
+    if not isinstance(parents, list) or any(parent not in nodes.ids or parent == node.id for parent in parents):
+        raise UserError('Una conexión apunta a un nodo que ya no está disponible o al propio nodo.')
+    graph[str(node.id)] = list(set(parents))
+    saved_outputs = proposed_outputs if node.id == node_id else (
+        json.loads(node.x_visual_route_inputs) if node.x_visual_route_inputs else {})
+    outputs[str(node.id)] = {}
+    for parent in parents:
+        key = str(parent)
+        port = saved_outputs.get(key)
+        if key in options:
+            if port and port not in options[key]:
+                raise UserError('Una conexión usa una salida que ya no existe.')
+            if port:
+                outputs[str(node.id)][key] = port
+    current.append(node.id)
+ready = set()
+while len(ready) < len(nodes):
+    unlocked = [node.id for node in nodes if node.id not in ready and all(parent in ready for parent in graph[str(node.id)])]
+    if not unlocked:
+        raise UserError('La conexión crearía un ciclo. Elige un paso que no dependa de esta acción.')
+    ready.update(unlocked)
+if node_id:
+    for node in nodes:
+        node.write({'x_visual_dependencies': json.dumps(graph[str(node.id)]),
+                    'x_visual_route_inputs': json.dumps(outputs[str(node.id)])})
+    nodes.browse(node_id).write({'x_visual_graph_disconnected': bool(
+        env.context.get('visual_node_disconnected') and not graph[str(node_id)])})
+action = {'graph': graph, 'outputs': outputs}
+        ]]></field>
+    </record>
+    <record id="remove_step" model="ir.actions.server">
+        <field name="name">Eliminar paso visual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not record or not env.user.has_group('base.group_system'):
+    raise UserError('Solo un administrador puede eliminar pasos.')
+record.check_access('write')
+step_id = env.context.get('visual_node_id')
+if not isinstance(step_id, int) or step_id <= 0:
+    raise UserError('Selecciona un paso válido.')
+step = env['ir.actions.server'].browse(step_id).exists()
+if not step or step.x_visual_dispatcher_rule_id or record not in (
+    step.base_automation_id, step.x_visual_managed_rule_id, step.x_visual_detached_rule_id,
+):
+    raise UserError('El paso ya no está disponible en este workflow.')
+if step.x_visual_managed_rule_id:
+    nodes = env['ir.actions.server'].search([('x_visual_managed_rule_id', '=', record.id)], order='sequence, id')
+    position = nodes.ids.index(step.id)
+    next_parallel = position + 1 < len(nodes) and nodes[position + 1].x_visual_parallel
+    if next_parallel or any(node.x_visual_dependencies for node in nodes):
+        graph = env.ref('visual_automation.describe_graph').with_context(
+            active_model='base.automation', active_id=record.id, active_ids=record.ids,
+            visual_node_id=False, visual_parents=False,
+        ).run()['graph']
+        for node in nodes - step:
+            parents = graph[str(node.id)]
+            if step.id in parents:
+                parents = [parent for parent in parents if parent != step.id] + graph[str(step.id)]
+                if step.x_visual_graph_disconnected and not parents:
+                    node.write({'x_visual_graph_disconnected': True})
+            node.write({'x_visual_dependencies': json.dumps(sorted(set(parents)))})
+step.unlink()
+        ]]></field>
+    </record>
+    <record id="queue_rule" model="ir.actions.server">
+        <field name="name">Programar regla visual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not record or (not env.su and not env.user.has_group('base.group_system')):
+    raise UserError('No puedes programar esta automatización.')
+target_id = env.context.get('visual_target_record_id')
+if not isinstance(target_id, int) or target_id <= 0:
+    raise UserError('Selecciona un registro válido.')
+target = env[record.model_name].browse(target_id).exists()
+if not target:
+    raise UserError('El registro ya no existe.')
+target.check_access('read')
+steps = env['ir.actions.server'].search([('x_visual_managed_rule_id', '=', record.id)], order='sequence, id')
+if not steps:
+    action = {'status': 'Sin acciones'}
+else:
+    now = datetime.datetime.utcnow()
+    data = {'target': target.id, 'phase': 0, 'manual': record.x_visual_manual_trigger, 'owner': env.uid, 'steps': []}
+    graph = False
+    if any(step.x_visual_dependencies or step.x_visual_decision or step.x_visual_graph_disconnected for step in steps):
+        topology = env.ref('visual_automation.describe_graph').with_context(active_model='base.automation',
+            active_id=record.id, active_ids=record.ids, visual_node_id=False, visual_parents=False).run()
+        graph = topology['graph']
+        data['graph'] = True
+    phase = 0
+    for index, step in enumerate(steps):
+        if index and not step.x_visual_parallel:
+            phase += 1
+        wait = max(0, step.x_visual_wait_minutes)
+        data['steps'].append({'id': step.id, 'name': step.name, 'wait': wait, 'phase': phase, 'status': 'Pendiente',
+                              'due': str(now + datetime.timedelta(minutes=wait))[:19] if not phase else False})
+        if graph is not False:
+            parents = graph[str(step.id)]
+            data['steps'][-1].update({'parents': parents, 'inputs': topology['outputs'][str(step.id)],
+                'decision': json.loads(step.x_visual_decision) if step.x_visual_decision else False,
+                'disconnected': step.x_visual_graph_disconnected,
+                'due': str(now)[:19] if step.x_visual_graph_disconnected else
+                    False if parents else str(now + datetime.timedelta(minutes=wait))[:19]})
+    due = min(info['due'] for info in data['steps'] if info['due'])
+    run = env['x_visual_automation_run'].sudo().create({
+        'x_name': target.display_name, 'x_rule_id': record.id, 'x_due': due, 'x_status': 'Pendiente', 'x_data': json.dumps(data),
+    })
+    if due <= str(now)[:19]:
+        env.ref('visual_automation.process_runs').sudo().with_context(
+            active_model='x_visual_automation_run', active_id=run.id, active_ids=run.ids,
+            visual_run_now_id=run.id,
+        ).run()
+    action = {'status': run.x_status}
+        ]]></field>
+    </record>
+    <record id="preview_rule" model="ir.actions.server">
+        <field name="name">Previsualizar regla visual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not env.user.has_group('base.group_system') or not record:
+    raise UserError('Solo un administrador puede probar esta regla.')
+record.check_access('read')
+target_id = env.context.get('visual_target_record_id')
+if record.x_visual_manual_trigger and record.x_visual_manual_current_user and record.model_name == 'res.users':
+    target_id = env.uid
+if not isinstance(target_id, int) or target_id <= 0:
+    raise UserError('Selecciona un registro válido.')
+target = env[record.model_name].browse(target_id).exists()
+if not target:
+    raise UserError('El registro ya no existe.')
+target.check_access('read')
+steps = env['ir.actions.server'].search([('x_visual_managed_rule_id', '=', record.id)], order='sequence, id')
+if not steps:
+    steps = record.action_server_ids.filtered(lambda step: not step.x_visual_dispatcher_rule_id)
+action = {'target': target.display_name, 'matches': bool(record._filter_post(target)), 'previous': bool(record.filter_pre_domain and record.filter_pre_domain != '[]'), 'steps': []}
+for index, step in enumerate(steps):
+    result = {'name': step.name, 'wait': max(0, step.x_visual_wait_minutes), 'parallel': bool(index and step.x_visual_parallel)}
+    if step.state == 'mail_post' and step.template_id:
+        try:
+            rendered = step.template_id._generate_template([target.id], ['email_to', 'email_cc', 'partner_to', 'subject', 'body_html'])[target.id]
+            partners = env['res.partner'].browse(rendered.get('partner_ids', [])).exists()
+            result.update({'to': ', '.join(filter(None, [rendered.get('email_to'), ', '.join(filter(None, partners.mapped('email')))])),
+                'cc': rendered.get('email_cc'), 'subject': rendered.get('subject'), 'body': rendered.get('body_html')})
+        except Exception as error:
+            result['error'] = str(error)
+    action['steps'].append(result)
+        ]]></field>
+    </record>
+    <record id="read_progress" model="ir.actions.server">
+        <field name="name">Leer progreso visual</field>
+        <field name="model_id" ref="base_automation.model_base_automation"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not record or not env.user.has_group('base.group_system'):
+    raise UserError('No puedes consultar el progreso de este workflow.')
+record.check_access('read')
+channel = json.dumps([env.cr.dbname, 'res.partner', env.user.partner_id.id], separators=(',', ':'))
+domain = [('channel', '=', channel), ('message', 'ilike', 'visual_automation.step_progress')]
+messages = env['bus.bus'].sudo()
+cursor = env.context.get('visual_progress_cursor') or 0
+events = []
+if env.context.get('visual_progress_init'):
+    cursor = messages.search(domain, order='id desc', limit=1).id or 0
+else:
+    cutoff = datetime.datetime.utcnow() - datetime.timedelta(seconds=90)
+    for message in messages.search(domain + [('id', '>', cursor), ('create_date', '>=', cutoff)], order='id', limit=100):
+        cursor = message.id
+        payload = json.loads(message.message)['payload']
+        if payload['ruleId'] == record.id:
+            events.append(payload)
+action = {'cursor': cursor, 'events': events}
+        ]]></field>
+    </record>
+    <record id="process_runs" model="ir.actions.server">
+        <field name="name">Procesar ejecuciones visuales</field>
+        <field name="model_id" ref="model_visual_run"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+if not env.su:
+    raise UserError('El procesador solo está disponible desde el motor de automatizaciones.')
+def send_progress(owner, rule_id, run_id, step_id, active):
+    if not owner or env.context.get('visual_silent_progress'):
+        return
+    cursor = None
+    try:
+        cursor = env.registry.cursor()
+        live_env = env(cr=cursor)
+        user = live_env['res.users'].browse(owner).exists()
+        if user and user.has_group('base.group_system'):
+            live_env['bus.bus']._sendone(user.partner_id, 'visual_automation.step_progress', {
+                'ruleId': rule_id, 'runId': run_id, 'stepId': step_id, 'active': active,
+            })
+        cursor.commit()
+    except Exception:
+        pass
+    finally:
+        if cursor:
+            cursor.close()
+domain = [('x_status', '=', 'Pendiente')]
+now_id = env.context.get('visual_run_now_id')
+if now_id:
+    domain.append(('id', '=', now_id))
+else:
+    domain.append(('x_due', '<=', datetime.datetime.utcnow()))
+for run in model.search(domain, order='x_due, id', limit=50):
+    rule = run.x_rule_id
+    data = json.loads(run.x_data)
+    if not (rule.active and not data['manual'] or rule.x_visual_manual_trigger and data['manual']):
+        run.write({'x_status': 'Cancelada'})
+        continue
+    target = env[rule.model_name].browse(data['target']).exists()
+    if not target:
+        run.write({'x_status': 'Cancelada'})
+        continue
+    if not data.get('graph'):
+        phase = data.get('phase', data.get('index', 0))
+        by_phase = {}
+        for index, info in enumerate(data['steps']):
+            group = info.get('phase', index)
+            info['phase'] = group
+            info['due'] = info.get('due') or (str(run.x_due)[:19] if group == phase else False)
+            by_phase.setdefault(group, []).append(info['id'])
+        for info in data['steps']:
+            info['parents'] = by_phase.get(info['phase'] - 1, [])
+        data['graph'] = True
+    by_id = {info['id']: info for info in data['steps']}
+    changed = True
+    while changed:
+        changed = False
+        for info in data['steps']:
+            if info['status'] != 'Pendiente':
+                continue
+            if info.get('disconnected'):
+                info['status'] = 'No aplica'
+                changed = True
+                continue
+            parents = [by_id[parent] for parent in info['parents']]
+            if any(parent['status'] in ('Error', 'Omitida') for parent in parents):
+                info['status'] = 'Omitida'
+                info['error'] = 'Una dependencia no se completó.'
+                changed = True
+                continue
+            if not all(parent['status'] in ('Completada', 'No aplica') for parent in parents):
+                continue
+            inputs = info.get('inputs') or {}
+            enabled_parents = [parent for parent in parents if parent['status'] == 'Completada' and (
+                str(parent['id']) not in inputs or inputs[str(parent['id'])] == parent.get('output'))]
+            if parents and not enabled_parents:
+                info['status'] = 'No aplica'
+                changed = True
+                continue
+            now = datetime.datetime.utcnow()
+            if not info['due']:
+                completed = max([parent['date'] for parent in enabled_parents] or [str(now)])
+                start = datetime.datetime.fromisoformat(completed)
+                info['due'] = str(start + datetime.timedelta(minutes=info['wait']))[:19]
+            if info['due'] > str(now)[:19]:
+                continue
+            step = env['ir.actions.server'].browse(info['id']).exists()
+            info['date'] = str(now)
+            changed = True
+            if not step or step.x_visual_managed_rule_id != rule or step.model_name != rule.model_name:
+                info['status'] = 'Omitida'
+                continue
+            send_progress(data.get('owner'), rule.id, run.id, step.id, True)
+            savepoint = env.cr.savepoint()
+            try:
+                done = dict(env.context.get('__action_done', {}))
+                done[rule] = done.get(rule, target.browse()) | target
+                decision = info.get('decision')
+                if decision:
+                    field = decision['field']
+                    if field not in target._fields:
+                        raise UserError('El campo del nodo de decisión ya no existe.')
+                    output = 'no' if decision['kind'] == 'if' else 'default'
+                    for case in decision['cases']:
+                        if target.filtered_domain([(field, case['operator'], case['value'])]):
+                            output = case['key']
+                            break
+                    info['output'] = output
+                else:
+                    step.with_context(active_model=rule.model_name, active_id=target.id, active_ids=[target.id],
+                                      __action_done=done).run()
+                savepoint.close(rollback=False)
+                info.update({'status': 'Completada', 'date': str(datetime.datetime.utcnow())})
+            except Exception as error:
+                savepoint.close()
+                info.update({'status': 'Error', 'error': str(error)})
+            finally:
+                send_progress(data.get('owner'), rule.id, run.id, step.id, False)
+    pending = [info['due'] for info in data['steps'] if info['status'] == 'Pendiente' and info['due']]
+    if pending:
+        run.write({'x_due': min(pending), 'x_data': json.dumps(data)})
+    else:
+        failed = any(info['status'] not in ('Completada', 'No aplica') for info in data['steps'])
+        run.write({'x_status': 'Error' if failed else 'Completada', 'x_data': json.dumps(data)})
+
+        ]]></field>
+    </record>
+    <data noupdate="1">
+        <record id="execution_worker" model="ir.cron">
+            <field name="name">Automatizaciones visuales: ejecutar pasos pendientes</field>
+            <field name="model_id" ref="model_visual_run"/>
+            <field name="user_id" ref="base.user_root"/>
+            <field name="state">code</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">minutes</field>
+            <field name="code">env.ref('visual_automation.process_runs').sudo().with_context(visual_run_now_id=False).run()</field>
+        </record>
+    </data>
+</odoo>
